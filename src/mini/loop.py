@@ -38,6 +38,7 @@ if (HOME / "models.json").exists():
 MODELS = CONFIG["models"]
 MAIN_MODEL = os.environ.get("MINI_MODEL", CONFIG["main"])
 SUB_MODEL, CHEAP_MODEL = CONFIG["subagent"], CONFIG["subagent_cheap"]
+SUB_STEP = {"max": "xhigh", "xhigh": "high"}  # a subagent's effort under a lead this high
 COMPACT_AT = int(os.environ.get("MINI_COMPACT_AT", MODELS["claude-*"]["compact_at"]))  # input tokens, Claude
 AUTOCOMPACT = {}  # model: tokens, set for this run by --autocompact or /autocompact; over MINI_COMPACT_AT
 BETAS = ["compact-2026-09-04", "thinking-binding-controls-2026-08-01"]
@@ -554,10 +555,12 @@ class Agent:
     def run_subagent(self, prompt, model=None):
         path = self.session.path.with_name(f"{self.session.id}-sub-{secrets.token_hex(3)}.jsonl")
         model = self.model if self.other else model
+        # The lead's level, one lower under max or xhigh (as well done, for less; below high, work got missed), on
+        # the subagent's own model and only where it takes both. MINI_SUB_EFFORT: the user asks for a level.
+        lower, takes = SUB_STEP.get(self.effort), model_config(model or SUB_MODEL)["efforts"]
+        effort = lower if self.effort in takes and lower in takes else self.effort
         child = type(self)(self.cwd, Session(path), self.ui.child(), self.approver, model=model, sub=True,
-                           effort=os.environ.get("MINI_SUB_EFFORT") or self.effort,  # the lead's, as Claude Code's are;
-                           # MINI_SUB_EFFORT: the user asks for a level
-                           client=self.client, cancel=self.cancel)
+                           effort=os.environ.get("MINI_SUB_EFFORT") or effort, client=self.client, cancel=self.cancel)
         child.local.job_owner = self.local.job_owner  # Delegated work belongs to the same editor thread.
         stop = child.turn(prompt)
         self.cost += child.cost

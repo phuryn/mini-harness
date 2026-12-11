@@ -148,7 +148,7 @@ mini -p "explain this repo in five bullets"
 
 The flags work the same in both modes: `--model`, `--effort`, `--permissions` and `--allow` all apply to an interactive session too. `mini --models` lists the models mini knows: your account's Claude models when the Anthropic key is set, the others from `models.json` (`gpt-*` stands for any `gpt-` name). Every flag is under [Using it](#using-it).
 
-The `bash` tool runs bash: from `PATH` on macOS and Linux (falling back to `/bin/sh` without it), Git Bash on Windows. On Windows without Git for Windows it falls back to `cmd.exe`; `MINI_BASH` points it to another `bash.exe`. `MINI_NO_WEB=1` leaves web search out of the tools, for runs that must not look anything up. `MINI_NO_TASK=1` leaves out subagents (the `/goal` reviewer still runs). `MINI_SUB_EFFORT=<level>` sets the effort subagents and the reviewer work at, below or above the session's.
+The `bash` tool runs bash: from `PATH` on macOS and Linux (falling back to `/bin/sh` without it), Git Bash on Windows. On Windows without Git for Windows it falls back to `cmd.exe`; `MINI_BASH` points it to another `bash.exe`. `MINI_NO_WEB=1` leaves web search out of the tools, for runs that must not look anything up. `MINI_NO_TASK=1` leaves out subagents (the `/goal` reviewer still runs). `MINI_SUB_EFFORT=<level>` sets the effort subagents and the reviewer work at, in place of the default below.
 
 To work on mini itself: `git clone https://github.com/phuryn/mini-harness && cd mini-harness && uv sync && uv run pytest -q`, then `uv run --project <clone> mini` from any folder.
 
@@ -174,7 +174,7 @@ Ctrl-C stops the current turn and keeps the session valid.
 | `-p "..."` | Run one prompt headless and print the answer (`--json` for one JSON line with status and cost) |
 | `--acp` | Let an editor launch mini over the Agent Client Protocol |
 | `-c` / `-r <id>` | Continue the latest session, or resume one, on the model it started with (another `--model` is refused) |
-| `--model`, `--effort` | Model (default: `main` in `models.json`) and effort (default `high`, or the nearest level the model takes). Subagents and the `/goal` reviewer work at the same effort (`MINI_SUB_EFFORT` sets another); `--models` lists the models mini knows |
+| `--model`, `--effort` | Model (default: `main` in `models.json`) and effort (default `high`, or the nearest level the model takes). Subagents and the `/goal` reviewer work one level lower under `max` or `xhigh` (`xhigh`, `high`) where their model takes both levels, else at the same effort (`MINI_SUB_EFFORT` sets another); `--models` lists the models mini knows |
 | `--base-url`, `--api`, `--key-env` | Where a model mini doesn't know runs, which format it speaks (`messages`, `responses` or `chat`) and which variable holds its key ([Models](#models)) |
 | `--window 64000`, `--prices 1.25,10` | The model's context window, and its prices in dollars per million tokens: input, output, then optionally cached input read and written. `--prices reported` takes the cost the provider reports with each reply (OpenRouter) |
 | `--allow "python3 -m pytest"` | Pre-approve bash commands starting with these words when a POSIX shell or Git Bash is available, or MCP tools starting with this prefix (repeatable) |
@@ -376,4 +376,4 @@ A full-screen UI, hooks, plugins, a sandbox, checkpoints (use git), forked or pa
 uv run pytest -q
 ```
 
-326 offline tests (322 run on macOS and Linux) cover the agent loop, the Responses and Chat Completions translations, and MCP over stdio. The ACP tests drive mini over subprocess pipes with the real ACP SDK client and scripted replies. They include prompts through the installed launcher against loopback endpoints for Messages and Responses. The tests check streaming, edits, permissions, cancellation, replay after restart, and that ACP sessions preserve the same transcript invariants. `AGENTS.md` has the rules for changing the code.
+336 offline tests (332 run on macOS and Linux) cover the agent loop, the Responses and Chat Completions translations, and MCP over stdio. The ACP tests drive mini over subprocess pipes with the real ACP SDK client and scripted replies. They include prompts through the installed launcher against loopback endpoints for Messages and Responses. The tests check streaming, edits, permissions, cancellation, replay after restart, and that ACP sessions preserve the same transcript invariants. `AGENTS.md` has the rules for changing the code.

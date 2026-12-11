@@ -1025,9 +1025,10 @@ def test_deepseek_request_drops_claude_only_fields(ws):
     assert_append_only([client.requests[0], client.requests[2]])
 
 
-@pytest.mark.parametrize("lead, child, asked", [("low", "low", None), ("medium", "medium", None), ("max", "max", None),
-                                                ("max", "low", "low"), ("low", "xhigh", "xhigh")])
-def test_a_subagent_thinks_as_hard_as_the_lead_unless_the_user_asks(ws, monkeypatch, lead, child, asked):
+@pytest.mark.parametrize("lead, child, asked", [("low", "low", None), ("medium", "medium", None), ("high", "high", None),
+                                                ("xhigh", "high", None), ("max", "xhigh", None),
+                                                ("max", "low", "low"), ("max", "max", "max"), ("low", "xhigh", "xhigh")])
+def test_a_subagent_works_a_level_below_a_lead_at_max_or_xhigh_unless_the_user_asks(ws, monkeypatch, lead, child, asked):
     monkeypatch.delenv("MINI_SUB_EFFORT", raising=False)
     if asked:
         monkeypatch.setenv("MINI_SUB_EFFORT", asked)
@@ -1042,6 +1043,29 @@ def test_a_subagent_thinks_as_hard_as_the_lead_unless_the_user_asks(ws, monkeypa
     agent, client, _ = make(ws, reviewer, effort=lead)
     assert agent.set_goal("ship")["status"] == "done"
     assert client.requests[2]["output_config"]["effort"] == child  # the goal reviewer follows the same rule
+
+
+@pytest.mark.parametrize("model, lead, child", [("deepseek-flash", "max", "max"), ("deepseek-flash", "high", "high"),
+                                                ("gpt-6.2-sol", "xhigh", "high"), ("gemini-4-pro", "high", "high"),
+                                                ("gpt-6-luna", "max", "xhigh"), ("gpt-6-luna", "xhigh", "high")])
+def test_a_subagent_steps_down_only_where_its_model_takes_both_levels(ws, monkeypatch, model, lead, child):
+    monkeypatch.delenv("MINI_SUB_EFFORT", raising=False)
+    script = [reply(tool("task", {"prompt": "count files"}), stop="tool_use"), reply(text("3")), reply(text("done"))]
+    agent, client, _ = make(ws, script, model=model, effort=lead)
+    assert agent.effort == lead and loop.model_config(model)["efforts"]
+    agent.turn("hi")
+    assert [r["output_config"]["effort"] for r in client.requests] == [lead, child, lead]
+
+
+def test_a_subagent_on_another_model_steps_down_on_that_models_levels(ws, monkeypatch):
+    monkeypatch.delenv("MINI_SUB_EFFORT", raising=False)
+    monkeypatch.setitem(loop.MODELS, "claude-sonnet-5-5", {**loop.MODELS.get("claude-sonnet-5-5", {}),
+                                                           "efforts": ["low", "medium", "high", "max"]})
+    script = [reply(tool("task", {"prompt": "count files"}), stop="tool_use"),
+              reply(text("3"), model="claude-sonnet-5-5"), reply(text("done"))]
+    agent, client, _ = make(ws, script, effort="max")  # a lead on Opus; the subagent on Sonnet, here without xhigh
+    agent.turn("hi")
+    assert [r["output_config"]["effort"] for r in client.requests] == ["max", "max", "max"]
 
 
 def test_no_effort_level_tells_the_lead_when_to_delegate(ws):
