@@ -1019,15 +1019,15 @@ def test_deepseek_request_drops_claude_only_fields(ws):
     main, child = client.requests[0], client.requests[1]
     for kw in (main, child):
         assert kw["model"] == "deepseek-flash" and "thinking" not in kw and "betas" not in kw and "fallbacks" not in kw
-    assert child["output_config"] == {"effort": "high"}  # no medium on DeepSeek: helpers work at the lead's level
+    assert child["output_config"] == {"effort": "high"}  # helpers work at the lead's level
     task = next(x for x in main["tools"] if x["name"] == "task")
     assert list(task["input_schema"]["properties"]) == ["prompt"]  # one model, nothing to choose
     assert_append_only([client.requests[0], client.requests[2]])
 
 
-@pytest.mark.parametrize("lead, child, asked", [("low", "low", None), ("medium", "medium", None),
-                                                ("max", "medium", None), ("low", "xhigh", "xhigh")])
-def test_a_subagent_never_thinks_harder_than_the_lead_unless_the_user_asks(ws, monkeypatch, lead, child, asked):
+@pytest.mark.parametrize("lead, child, asked", [("low", "low", None), ("medium", "medium", None), ("max", "max", None),
+                                                ("max", "low", "low"), ("low", "xhigh", "xhigh")])
+def test_a_subagent_thinks_as_hard_as_the_lead_unless_the_user_asks(ws, monkeypatch, lead, child, asked):
     monkeypatch.delenv("MINI_SUB_EFFORT", raising=False)
     if asked:
         monkeypatch.setenv("MINI_SUB_EFFORT", asked)
@@ -1044,17 +1044,17 @@ def test_a_subagent_never_thinks_harder_than_the_lead_unless_the_user_asks(ws, m
     assert client.requests[2]["output_config"]["effort"] == child  # the goal reviewer follows the same rule
 
 
-def test_at_low_effort_a_one_model_session_is_told_a_subagent_costs_more(ws):
-    from mini.context import DELEGATE, DELEGATE_LOW
+def test_no_effort_level_tells_the_lead_when_to_delegate(ws):
+    from mini.context import APPROACH
 
     def task(agent):
         return next(x for x in agent.tools if x["name"] == "task")["description"]
-    for effort, low in [("low", True), ("high", False)]:
+    for effort in ("low", "high"):
         agent, _, _ = ds(ws, [], effort=effort)  # DeepSeek: subagents run on the lead's own model
-        assert (DELEGATE_LOW in agent.system) is low and DELEGATE in agent.system  # advice, not a rule: task stays
-        assert task(agent).endswith(loop.TASK_LOW) is low
-    agent, _, _ = make(ws, [], effort="low")  # Claude: a subagent runs on a cheaper model, so it still saves money
-    assert DELEGATE_LOW not in agent.system and not task(agent).endswith(loop.TASK_LOW)
+        assert APPROACH in agent.system and "prefer doing the work yourself" not in agent.system
+        assert "costs more" not in task(agent) and "pays off" not in task(agent) and "Brief it" in task(agent)
+    agent, _, _ = make(ws, [], effort="low")
+    assert APPROACH in agent.system and "costs more" not in task(agent)
 
 
 PEAK, WEEKEND = 1793932200, 1794018600  # Fri 2026-11-06 02:30 UTC (DeepSeek peak), Sat 2026-11-07 02:30 UTC (off-peak)
@@ -1723,7 +1723,7 @@ def test_subagents_can_be_switched_off_but_the_goal_reviewer_stays(ws, monkeypat
     assert "goal_done" in [t["name"] for t in agent.tools]  # the harness, not the model, starts the reviewer
     monkeypatch.delenv("MINI_NO_TASK")
     agent, _, _ = make(ws, [])
-    assert "task" in [t["name"] for t in agent.tools] and "`task`" in agent.system
+    assert "task" in [t["name"] for t in agent.tools]  # how to brief one lives in its description, not the prompt
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows only")

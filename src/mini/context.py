@@ -15,13 +15,11 @@ BASE = """You are mini, a coding and research agent working in the user's termin
 
 Work in the current directory unless told otherwise. Read files before you change them, prefer `edit` over rewriting files, use `find` to search file names and contents, and `bash` for git and tests. Check your work by running it when you can, once your edits have gone through. When calls don't depend on each other, make them all in one response, such as reading several files at once. Keep replies short: say what you did and what you found, not how you went about it."""
 
-DELEGATE = """Delegate a self-contained lookup to `task` when its intermediate output would clutter this conversation; you get back only the result. When the work is reading code closely (finding bugs, reviewing, debugging), read it yourself: a subagent's summary drops the details you need."""
-
-DELEGATE_LOW = """At this session's low effort, prefer doing the work yourself: a subagent runs on your own model with an empty context, re-reads what you would read, and usually costs more and takes longer than reading it here. It pays off when the user asks for one, or when a large, separate lookup would flood this conversation."""
+APPROACH = """Beyond that, nothing is decided for you: how you approach the task, which tools you use and when, and how you use your context are yours to manage. Your goal is to complete the task as efficiently and accurately as possible, giving it your best effort."""
 
 MEMORY = """Memory: project knowledge lives in memory/*.md, routed by memory/INDEX.md. Read the area file when a task touches it. When you learn something durable (a decision, a fact about the project, a user preference), update the matching area file and, for a new area, its line in INDEX.md. Edits take effect in the next session; within this session, read the file. When you save something, merge it into what's there: replace what it supersedes and drop what's stale, so the files stay short."""
 
-SUB = """You are a subagent of mini, doing one delegated task in the user's working directory. You have read, find, bash and web_search. Do not change files. Investigate, then reply with a complete, self-contained answer: the lead agent sees only your final message."""
+SUB = """You are a subagent of mini, doing one delegated task in the user's working directory. You have read, find, bash and web_search. Do not change files. Beyond that, nothing is decided for you: how you approach the task, which tools you use and when, and how you use your context are yours to manage. Your goal is to complete the task as efficiently and accurately as possible, giving it your best effort. Investigate, then reply with a complete, self-contained answer: the lead agent sees only your final message."""
 
 
 def read_if(path: Path, cap: int = 20_000) -> str | None:
@@ -29,11 +27,11 @@ def read_if(path: Path, cap: int = 20_000) -> str | None:
 
 
 def build_system(cwd: str, skills: list[dict], mcp_errors: list[str], sub: bool = False, model: str = "",
-                 delegate: bool = True, approval: str = "", low: bool = False, editor: bool = False) -> str:
+                 approval: str = "", editor: bool = False) -> str:
     root = Path(cwd)
     shell = ("Git Bash" if BASH else "cmd.exe") if WINDOWS else "bash" if BASH else "/bin/sh, not bash"
     base = BASE.replace("the user's terminal", "the user's editor") if editor else BASE
-    parts = [SUB if sub else base + ("\n\n" + DELEGATE + (" " + DELEGATE_LOW if low else "") if delegate else ""), f"Environment: {platform.system()} (the bash tool runs {shell}) · model {model} · cwd {root.resolve()} · session started {time.strftime('%Y-%m-%d %H:%M %Z')}\n{approval}".strip()]
+    parts = [SUB if sub else base + "\n\n" + APPROACH, f"Environment: {platform.system()} (the bash tool runs {shell}) · model {model} · cwd {root.resolve()} · session started {time.strftime('%Y-%m-%d %H:%M %Z')}\n{approval}".strip()]
     if (agents := read_if(root / "AGENTS.md")):
         parts.append(f"<project_instructions file=\"AGENTS.md\">\n{agents}\n</project_instructions>")
     if sub:
