@@ -180,6 +180,26 @@ def test_a_refresh_rotates_the_token_once_when_two_minis_need_it(auth):
     assert chatgpt.token() == "at-2" and len(auth["requests"]) == 1  # an hour left: no refresh
 
 
+def test_the_refresh_lock_waits_while_another_mini_deletes_it(ws, monkeypatch):
+    # Windows refuses to create a file another process is still deleting: PermissionError, not FileExistsError. Two
+    # minis refreshing at once met it, and the second one's request failed instead of waiting.
+    lock, real, refused = chatgpt.path().with_suffix(".lock"), os.open, []
+
+    def deleting(path, flags, *args):
+        if str(path) == str(lock) and not refused:
+            refused.append(path)
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path, flags, *args)
+    monkeypatch.setattr(chatgpt.os, "open", deleting)
+    if os.name == "nt":
+        with chatgpt.locked():
+            assert refused and lock.exists()
+        assert not lock.exists()
+    else:  # elsewhere it means what it says: no waiting out a folder mini can't write to
+        with pytest.raises(PermissionError), chatgpt.locked():
+            pass
+
+
 def test_an_ended_sign_in_asks_for_a_new_one_and_an_outage_keeps_it(auth):
     signed_in = {**REGISTERED, "access_token": "at-1", "refresh_token": "rt-1", "expires_at": time.time() + 60}
     chatgpt.save(signed_in)

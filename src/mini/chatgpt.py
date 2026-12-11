@@ -195,6 +195,10 @@ def locked():
                 if time.time() - lock.stat().st_mtime > 60:  # left by a mini that died mid-refresh
                     lock.unlink()
             time.sleep(0.1)
+        except PermissionError:  # Windows, while another mini deletes it: it refuses to create it again yet
+            if os.name != "nt":
+                raise
+            time.sleep(0.1)
     else:
         raise RuntimeError(f"{lock} is held by another mini. Delete it if none is running.")
     try:
